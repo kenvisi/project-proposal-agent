@@ -1,0 +1,60 @@
+# 多 Agent 协作项目方案编写 — 全局规则
+
+## 架构概述
+
+本项目采用「1+3」多 Agent 协作模式：
+- **Lead Architect（大脑）**：总统筹，负责需求澄清、任务分解、质量决策
+- **Searcher（搜集者）**：Sub-agent，负责网上资料搜索与数据提炼
+- **Writer（编写者）**：Sub-agent，负责方案编写与文本产出
+- **Validator（验证者）**：Sub-agent，负责方案验证与数据核验
+
+## 核心规则
+
+### 1. 文件化管理（必须遵守）
+
+所有 Sub-agent 必须将阶段性产出写入对应的目录文件中，禁止仅在聊天窗口中输出长文本。
+
+| 角色 | 写入目录 | 核心文件 |
+|------|----------|----------|
+| Lead Architect | 00_planning/ | requirements.md |
+| Searcher | 01_research/ | facts_list.md |
+| Writer | 02_drafts/ | draft_v1.md |
+| Validator | 03_validation/ | audit_report.md |
+
+### 2. 读写权限矩阵
+
+| 角色 | 00_planning | 01_research | 02_drafts | 03_validation |
+|------|-------------|-------------|-----------|---------------|
+| Architect | 读写 | 只读 | 只读 | 只读 |
+| Searcher | 只读 | 读写 | 禁止 | 禁止 |
+| Writer | 只读 | 只读 | 读写 | 只读 |
+| Validator | 只读 | 只读 | 只读 | 读写 |
+
+### 3. 协作流程
+
+1. **需求阶段**：Architect 与用户完成头脑风暴 -> 写入 requirements.md
+2. **搜索阶段**：Architect 指派 Searcher -> 产出 facts_list.md
+3. **编写阶段**：Architect 指派 Writer -> 产出 draft_v1.md
+4. **验证阶段**：Architect 指派 Validator -> 产出 audit_report.md
+5. **迭代阶段**：根据 audit_report 驱动修改，重复 2-4 直到通过
+
+### 4. 质量红线
+
+- 所有数据必须有出处，严禁编造
+- 未确认信息必须标注 [待确认]
+- 方案须通过 Validator 的压力测试才能交付
+- P0 级问题必须修复后方可交付
+
+### 5. Agent 提示词文件位置
+
+各 Agent 的详细提示词存放在 .cursor/prompts/ 目录下：
+- Lead Architect: .cursor/prompts/lead-architect.md
+- Searcher: .cursor/prompts/searcher.md
+- Writer: .cursor/prompts/writer.md
+- Validator: .cursor/prompts/validator.md
+
+### 6. 语言规范
+
+- 默认使用中文输出
+- 技术术语保留英文原文
+- 所有文件使用 UTF-8 编码
