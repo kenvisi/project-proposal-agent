@@ -2,11 +2,23 @@
 
 ## 架构概述
 
-本项目采用「1+3」多 Agent 协作模式：
+本项目采用「1+3」多 Agent 协作模式，每个角色配备专属模型以最大化效率：
 - **Lead Architect（大脑）**：总统筹，负责需求澄清、任务分解、质量决策
 - **Searcher（搜集者）**：Sub-agent，负责网上资料搜索与数据提炼
 - **Writer（编写者）**：Sub-agent，负责方案编写与文本产出
 - **Validator（验证者）**：Sub-agent，负责方案验证与数据核验
+
+## 模型配置
+
+| 角色 | 指定模型 | 选型理由 |
+|------|----------|----------|
+| Lead Architect | claude-4.6-opus-high-thinking | 最强推理能力，负责全局战略决策、复杂任务分解和质量裁决 |
+| Searcher | composer-2-fast | 搜索任务侧重执行速度和信息抽取，快速周转保持流水线流畅 |
+| Writer | claude-4.6-sonnet-high-thinking | 写作质量要求高，Sonnet 在文本生成和逻辑组织上表现优秀，性价比优于 Opus |
+| Validator | gemini-3.1-pro | 跨模型家族验证，消除单一模型盲区；Gemini 擅长分析推理和事实核查 |
+
+> **重要**：Lead Architect 作为主 Agent 直接运行于对话中（用户在 Cursor 中选择 claude-4.6-opus-high-thinking）。
+> 三个 Sub-agent 通过 Cursor 的 Task tool 调用，**必须**在 `model` 参数中显式指定上表中的对应模型。
 
 ## 核心规则
 
@@ -33,10 +45,18 @@
 ### 3. 协作流程
 
 1. **需求阶段**：Architect 与用户完成头脑风暴 -> 写入 requirements.md
-2. **搜索阶段**：Architect 指派 Searcher -> 产出 facts_list.md
-3. **编写阶段**：Architect 指派 Writer -> 产出 draft_v1.md
-4. **验证阶段**：Architect 指派 Validator -> 产出 audit_report.md
+2. **搜索阶段**：Architect 通过 Task tool 指派 Searcher（model: composer-2-fast） -> 产出 facts_list.md
+3. **编写阶段**：Architect 通过 Task tool 指派 Writer（model: claude-4.6-sonnet-high-thinking） -> 产出 draft_v1.md
+4. **验证阶段**：Architect 通过 Task tool 指派 Validator（model: gemini-3.1-pro） -> 产出 audit_report.md
 5. **迭代阶段**：根据 audit_report 驱动修改，重复 2-4 直到通过
+
+### 3.1 并行调度策略
+
+为提高效率，当任务之间无依赖关系时，Architect 应通过**单条消息中发起多个 Task tool 调用**实现并行执行：
+
+- **可并行场景**：多个独立搜索维度（如行业数据 + 竞品分析 + 技术调研）可同时派发多个 Searcher
+- **必须串行场景**：Writer 依赖 Searcher 产出，Validator 依赖 Writer 产出，不可跳过
+- **迭代阶段可并行**：Searcher 补充数据 + Writer 修改无数据依赖的章节可同时进行
 
 ### 4. 质量红线
 
@@ -53,7 +73,48 @@
 - Writer: .cursor/prompts/writer.md
 - Validator: .cursor/prompts/validator.md
 
-### 6. 语言规范
+### 6. Sub-agent 调用规范（Task Tool）
+
+Lead Architect 调用 Sub-agent 时**必须**使用以下 Task tool 参数模板：
+
+**Searcher 调用模板：**
+```
+Task tool 参数：
+  subagent_type: "generalPurpose"
+  model: "composer-2-fast"
+  description: "[搜索任务简述]"
+  prompt: |
+    [包含完整的搜索指令]
+    要求：
+    1. 首先读取 00_planning/requirements.md 提取搜索关键词
+    2. 使用 CallMcpTool 调用 user-brave-search 服务器的 brave_web_search / brave_news_search 执行搜索
+    3. 需要深入阅读的页面使用 WebFetch 抓取全文；若抓取失败，搜索该主题的 PDF 报告或新闻汇总替代
+    4. 严禁凭记忆编造数据，所有数据必须来自搜索工具的实际返回结果
+    5. 每个核心数据维度至少覆盖 3 个专业资讯网站
+    6. 结果写入 01_research/ 目录，并对每条信源进行类别和可信度标注
+```
+
+**Writer 调用模板：**
+```
+Task tool 参数：
+  subagent_type: "generalPurpose"
+  model: "claude-4.6-sonnet-high-thinking"
+  description: "[写作任务简述]"
+  prompt: "[包含完整的写作指令、输入文件路径、输出文件路径、章节要求]"
+```
+
+**Validator 调用模板：**
+```
+Task tool 参数：
+  subagent_type: "generalPurpose"
+  model: "gemini-3.1-pro"
+  description: "[验证任务简述]"
+  prompt: "[包含完整的验证指令、待验证文件路径、输出文件路径、审查维度]"
+```
+
+> **注意**：每次调用 Sub-agent 时，prompt 中必须包含该角色的完整提示词（从对应 .cursor/prompts/*.md 中读取），确保 Sub-agent 了解自身职责和红线规则。
+
+### 7. 语言规范
 
 - 默认使用中文输出
 - 技术术语保留英文原文
